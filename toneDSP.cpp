@@ -1,3 +1,4 @@
+#include "toneDSP.h"
 #include <cmath>
 #include <vector>
 #define pi 3.1415927f
@@ -41,9 +42,16 @@ namespace clipping{
 class Compressor{
     private:
         float envelope = 0.0f;
+        float sampleRate = 48000.0f;
+
+        float threshold = 0.25f;
+        float ratio = 4.0f;
+        float attack = 15.0f;
+        float release = 100.0f;
+        float makeUpGain = 1.3f;
 
     public:
-        void process(float* in, float* out, int frame, float sampleRate, float threshold, float ratio, float attack, float release, float makeUpGain){
+        void process(float* in, float* out, int frame){
 
             // threshold: 0.1~0.8, ratio: 2.0~10.0, attack: 1.0~50.0f, release:30.0~300.0
             
@@ -85,7 +93,25 @@ class Compressor{
 
                 out[i]=result;
             }
-        
+        }
+
+        void setThreshold(float t){
+            threshold = t;
+        }
+
+        void setAttack(float a){
+            attack = a;
+        }
+
+        void setRatio(float r){
+            ratio = r;
+        }
+
+        void setRelease(float re){
+            release = re;
+        }
+        void setMakeUpGain(float m){
+            makeUpGain = m;
         }
 };
 
@@ -93,9 +119,12 @@ class Compressor{
 class LPF{
     private:
         float prevOut = 0.0f;
+        float hz =100.0f
+        float level = 1.0;
+
     
         public:
-        void process(float* in, float* out, float hz, float level, int frame, float sampleRate){ //low pass filter -> high cut
+        void process(float* in, float* out, int frame, float sampleRate = 48000){ //low pass filter -> high cut
             
             if(hz<1.0f) hz = 1.0f;
             if(hz>sampleRate*0.49f) hz = sampleRate * 0.49f;
@@ -110,6 +139,14 @@ class LPF{
             }
         }
 
+        void setHz(float h){
+            hz = h;
+        }
+        
+        void setLevel(float l){
+            level = l;
+        }
+
          void reset(){
             prevOut = 0.0f;
         } 
@@ -119,8 +156,10 @@ class HPF{
     private:
         float prevOut = 0.0f;
         float prevIn= 0.0f;
+        float hz = 8000.0f;
+        float level = 1.0f;
     public:
-        void process(float* in, float* out,float hz, float level, int frame, float sampleRate){ //high pass filter -> low cut
+        void process(float* in, float* out, int frame, float sampleRate = 48000){ //high pass filter -> low cut
             if(hz<1.0f) hz = 1.0f;
             if(hz>sampleRate*0.49f) hz = sampleRate * 0.49f;
 
@@ -135,6 +174,14 @@ class HPF{
                 out[i]=result*level;
             }
         }
+        
+        void setHz(float h){
+            hz = h;
+        }
+        
+        void setLevel(float l){
+            level = l;
+        }
        
         void reset(){
             prevIn = 0.0f;
@@ -146,41 +193,31 @@ class BPF{
     private:
         HPF hpf;
         LPF lpf;
+        
     
     public:
-        void process(float* in, float* out,float lowCutHz, float highCutHz, float level, int frame, float sampleRate){
-            hpf.process(in,out,lowCutHz,1.0f,frame,sampleRate);
-            lpf.process(out,out,highCutHz,level,frame,sampleRate);
+        void process(float* in, float* out,int frame, float sampleRate=48000.0f){
+        
+            hpf.process(in,out,frame,sampleRate);
+            lpf.process(out,out,frame,sampleRate);
+        }
+
+        void setLowCutHz(float l=350.0f){
+            hpf.setHz(l);
+        }
+
+        void setHighCutHz(float h=1200.0f){
+           lpf.setHz(h);
+        }
+
+        void setLevel(float le=0.5){
+            hpf.setLevel(1.0f);
+            lpf.setLevel(le)
         }
 
         void reset(){
             hpf.reset();
             lpf.reset();
         }
-};
-
-class EqBoost{
-     private:
-        BPF bpf;
-        std::vector<float>bpfOut; //frame수를 수동으로 바꿔줘야함, 좀 안좋은 방법인것 같긴함
-
-     public:
-        void process(float* in, float* out,float lowCutHz, float highCutHz, float level, int frame, float sampleRate){
-
-            if(bpfOut.size()<static_cast<size_t>(frame)){
-                bpfOut.resize(frame,0.0f);
-            }
-
-            if(lowCutHz<1.0f) lowCutHz = 1.0f;
-            if(highCutHz<1.0f) highCutHz = 1.0f;
-            bpf.process(in,bpfOut.data(),lowCutHz,highCutHz,level,frame,sampleRate);
-
-            for(int i = 0; i<frame; i++){
-                out[i] = in[i]+bpfOut[i];
-            }
-        }
-
-        void reset(){
-            bpf.reset();
-        }
+    
 };
